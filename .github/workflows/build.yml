@@ -15,7 +15,7 @@ jobs:
   exe:
     needs: release
     runs-on: windows-latest
-    defaults: {run: {shell: bash}}
+    defaults: {run: {shell: bash, working-directory: vibe_cut_project}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +27,7 @@ jobs:
   apk:
     needs: release
     runs-on: ubuntu-latest
+    defaults: {run: {working-directory: vibe_cut_project}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

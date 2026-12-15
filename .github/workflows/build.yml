@@ -1,0 +1,49 @@
+name: Build EXE va APK
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: "So phien ban, vi du 1.0.0", required: true}
+permissions: {contents: write}
+env:
+  V: ${{ inputs.version }}
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "v$V" --repo "$GITHUB_REPOSITORY" --title "v$V" --notes "Ban $V"
+  exe:
+    needs: release
+    runs-on: windows-latest
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install
+      - run: npm version "$V" --no-git-tag-version --allow-same-version
+      - run: echo "window.APP={v:'$V',repo:'$GITHUB_REPOSITORY'}" > www/version.js
+      - run: npx electron-builder --win --publish always
+  apk:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - run: npm install
+      - run: echo "window.APP={v:'$V',repo:'$GITHUB_REPOSITORY'}" > www/version.js
+      - run: npx cap add android && npx cap sync android
+      - run: sed -i "s/versionCode 1/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"1.0\"/versionName \"$V\"/" android/app/build.gradle
+      - run: cd android && chmod +x gradlew && ./gradlew assembleRelease
+      - name: Ky APK
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KS" | base64 -d > key.p12
+          TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $TOOLS/apksigner sign --ks key.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --out "AeroEdit-$V.apk" android/app/build/outputs/apk/release/app-release-unsigned.apk
+          gh release upload "v$V" "AeroEdit-$V.apk" --repo "$GITHUB_REPOSITORY"
